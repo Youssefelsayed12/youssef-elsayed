@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>لوحة الحجوزات</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#000;color:#dfe3e8;font:16px/1.7 Tahoma,sans-serif}
+main{max-width:900px;margin:auto;padding:24px 16px}h1{color:#fff;font-size:1.4rem}[hidden]{display:none!important}
+form{max-width:360px;display:grid;gap:12px}input,select,button{font:inherit;padding:9px 12px;border-radius:5px;border:1px solid #33435a;background:#070b11;color:#fff}
+button{background:#0f5fa8;border:0;cursor:pointer}button.del{background:#8c2327}.bar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+article{border:1px solid #243040;border-radius:5px;padding:14px 16px;margin-bottom:12px;overflow-wrap:anywhere}article h2{margin:0;font-size:1.1rem;color:#fff}
+article p{margin:4px 0}a{color:#6fb4f5}#msg{color:#f2b417;min-height:1.7em}
+</style></head><body><main>
+<h1>Black Diamond: لوحة الحجوزات</h1><p id="msg" role="status"></p>
+<form id="login"><label for="e">الإيميل</label><input id="e" type="email" required autocomplete="username" dir="ltr">
+<label for="pw">كلمة السر</label><input id="pw" type="password" required autocomplete="current-password" dir="ltr"><button>دخول</button></form>
+<section id="panel" hidden><div class="bar"><select id="filter" aria-label="الحالة"><option value="">كل الحالات</option><option>جديد</option><option>مؤكد</option><option>تم</option><option>ملغي</option></select><button id="reload">تحديث</button><button id="out">خروج</button></div><div id="list"></div></section>
+</main>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const $=i=>document.getElementById(i),C=window.BD||{},say=t=>$('msg').textContent=t;
+const el=(tag,text)=>{const x=document.createElement(tag);if(text!=null)x.textContent=text;return x};
+let db,rows=[];
+if(!C.url||!C.key||!window.supabase){say('اللوحة لسه مش متوصلة بقاعدة البيانات. راجع config.js.');$('login').hidden=true}
+else{db=supabase.createClient(C.url,C.key);start()}
+function show(on){$('login').hidden=on;$('panel').hidden=!on;if(!on){rows=[];$('list').replaceChildren()}}
+async function start(){const {data}=await db.auth.getSession();if(!data.session)return show(false);
+ const a=await db.from('admins').select('user_id');
+ if(a.error||!a.data.length){await db.auth.signOut();show(false);return say('الحساب ده مالوش صلاحية على اللوحة.')}
+ show(true);load()}
+async function load(){say('بنحمّل…');const r=await db.from('bookings').select('*').order('created_at',{ascending:false}).limit(500);
+ if(r.error)return say('التحميل فشل. جرب تحديث.');rows=r.data;say('');draw()}
+function draw(){const f=$('filter').value,list=rows.filter(x=>!f||x.status===f);
+ $('list').replaceChildren(...(list.length?list.map(card):[el('p','مفيش حجوزات هنا لسه.')]))}
+function card(b){const c=el('article'),tel=el('a',b.phone),sel=el('select'),del=el('button','مسح'),bar=el('div'),p=el('p');
+ tel.href='tel:'+b.phone.replace(/[^0-9+]/g,'');tel.dir='ltr';p.append(tel);
+ ['جديد','مؤكد','تم','ملغي'].forEach(s=>sel.append(el('option',s)));sel.value=b.status;sel.setAttribute('aria-label','حالة الحجز');
+ sel.onchange=async()=>{const r=await db.from('bookings').update({status:sel.value}).eq('id',b.id).select();
+  if(r.error||!r.data.length){say('التعديل ما اتحفظش.');sel.value=b.status}else{b.status=sel.value;say('اتحفظ.');draw()}};
+ del.className='del';del.onclick=async()=>{if(!confirm('تمسح حجز '+b.name+'؟'))return;const r=await db.from('bookings').delete().eq('id',b.id).select();
+  if(r.error||!r.data.length)return say('المسح فشل.');rows=rows.filter(x=>x!==b);say('اتمسح.');draw()};
+ bar.className='bar';bar.append(sel,del);
+ c.append(el('h2',b.name),p,el('p',b.service+'، يوم '+b.day+' الساعة '+b.at_time.slice(0,5)),el('p',b.notes||''),bar);return c}
+$('login').onsubmit=async e=>{e.preventDefault();say('بنتأكد…');const r=await db.auth.signInWithPassword({email:$('e').value,password:$('pw').value});
+ $('pw').value='';if(r.error)return say('الدخول فشل. راجع الإيميل وكلمة السر.');say('');start()};
+$('out').onclick=async()=>{await db.auth.signOut();show(false);say('')};
+$('reload').onclick=load;$('filter').onchange=draw;
+</script></body></html>
